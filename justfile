@@ -28,12 +28,22 @@ test:
             fi
         done
         grep -qx "# $project" "$dst/README.md" || { echo "$project: not named after its folder"; exit 1; }
-        (cd "$dst" && {{ just_executable() }} check > /dev/null) || { echo "$project: just check fails"; exit 1; }
+        # As on a new machine: the pinned tools installed by setup, then the checks
+        mise trust --quiet "$dst"
+        (cd "$dst" && {{ just_executable() }} setup > /dev/null && {{ just_executable() }} check > /dev/null) \
+            || { echo "$project: just setup or just check fails"; exit 1; }
         echo "✓ $project: $parts"
     }
     check_parts none '[]'
     check_parts cli-only '["cli"]'
     check_parts everything '["api","web","www","cli","proto","infra","docs"]'
+
+    # doctor names what the machine lacks, and fails
+    out=$(cd "$tmp/none/main" && SOPS_AGE_KEY_FILE=/nonexistent {{ just_executable() }} doctor 2>&1) \
+        && { echo "doctor: passes without an age key"; exit 1; }
+    grep -q '^✗ age key in /nonexistent: ' <<< "$out" || { echo "doctor: missing age key not named"; echo "$out"; exit 1; }
+    grep -q '^✓ mise tools installed' <<< "$out" || { echo "doctor: tools reported missing after setup"; echo "$out"; exit 1; }
+    echo "✓ doctor names a missing age key and fails"
 
     # The CI runs where it was asked to: GitHub's runner by default, or a self-hosted one
     grep -qx '    runs-on: ubuntu-latest' "$tmp/none/main/.github/workflows/ci.yml" \
