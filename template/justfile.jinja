@@ -1,0 +1,127 @@
+[% for part in all_parts -%]
+mod [[ part ]]
+[% endfor %]
+github_repo := "[[ github_owner ]]/[[ project_name ]]"
+visibility := "[[ visibility ]]"
+
+# GitHub Issues are on only when they are the tracker, so work is tracked in one place
+github_issues := "[[ 'true' if tracker == 'github' else 'false' ]]"
+
+# The GitHub apps every repository is added to, by their slug
+github_apps := "renovate"
+
+# List the recipes
+default:
+    @just --list --list-submodules
+
+# Set up every part
+setup:[% for part in all_parts %] [[ part ]]::setup[% endfor %]
+
+# Format every part
+fmt:[% for part in all_parts %] [[ part ]]::fmt[% endfor %]
+
+# Lint every part
+lint:[% for part in all_parts %] [[ part ]]::lint[% endfor %]
+
+# Test every part
+test:[% for part in all_parts %] [[ part ]]::test[% endfor %]
+
+# Build every part
+build:[% for part in all_parts %] [[ part ]]::build[% endfor %]
+
+# Lint, then test
+check: lint test
+
+# Create the GitHub repository and set it up; safe to run again
+bootstrap:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repo={{ quote(github_repo) }}
+
+    # A git repository on main
+    git rev-parse --git-dir > /dev/null 2>&1 || git init --quiet --initial-branch main
+
+    # The GitHub repository, as origin
+    if ! gh repo view "$repo" > /dev/null 2>&1; then
+        gh repo create "$repo" --{{ visibility }} --source . --remote origin
+    elif ! git remote get-url origin > /dev/null 2>&1; then
+        git remote add origin "git@github.com:$repo.git"
+    fi
+
+    # The CI's age key: its private part in the SOPS_AGE_KEY secret, its public
+    # part beside the owner's in .sops.yaml
+    if ! gh secret list --repo "$repo" --json name --jq '.[].name' | grep -qx SOPS_AGE_KEY; then
+        owner=$(age-keygen -y "${SOPS_AGE_KEY_FILE:-$HOME/Library/Application Support/sops/age/keys.txt}" | head -n 1)
+        ci_key=$(age-keygen 2> /dev/null)
+        ci=$(age-keygen -y <<< "$ci_key")
+        grep -v '^#' <<< "$ci_key" | gh secret set SOPS_AGE_KEY --repo "$repo"
+        cat > .sops.yaml <<EOF
+    # Key aliases: each key is defined once here and referenced in the creation
+    # rules. To add a recipient: add it here, then to the relevant rules, then
+    # run \`sops updatekeys <file>\` on each file the rules match.
+    _keys:
+      - &owner $owner # owner
+      - &github_actions $ci # GitHub Actions, SOPS_AGE_KEY secret
+
+    creation_rules: []
+    EOF
+        echo "Set the SOPS_AGE_KEY secret and wrote .sops.yaml"
+    fi
+
+    # The first commit, pushed to main; later changes go through pull requests
+    if ! git rev-parse --quiet --verify HEAD > /dev/null; then
+        git add --all
+        git commit --quiet --message "Generate from template"
+    elif [ -n "$(git status --porcelain .sops.yaml)" ]; then
+        echo "! .sops.yaml is not committed: commit it through a pull request"
+    fi
+    git ls-remote --exit-code --heads origin main > /dev/null || git push --quiet --set-upstream origin main
+
+    # Squash merges only, titled after the pull request; merged branches deleted
+    gh api --method PATCH "repos/$repo" --silent \
+        -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
+        -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY \
+        -F delete_branch_on_merge=true -F allow_auto_merge=true \
+        -F has_issues={{ github_issues }}
+
+    # main changes only through pull requests whose ci check passes
+    if ! gh api "repos/$repo/rulesets" --jq '.[].name' 2> /dev/null | grep -qx main; then
+        gh api --method POST "repos/$repo/rulesets" --silent --input - <<'EOF' 2> /dev/null \
+            || echo "! Could not add the main ruleset: private repositories need GitHub Pro for it"
+    {
+      "name": "main",
+      "target": "branch",
+      "enforcement": "active",
+      "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+      "rules": [
+        { "type": "deletion" },
+        { "type": "non_fast_forward" },
+        {
+          "type": "pull_request",
+          "parameters": {
+            "required_approving_review_count": 0,
+            "dismiss_stale_reviews_on_push": false,
+            "require_code_owner_review": false,
+            "require_last_push_approval": false,
+            "required_review_thread_resolution": false
+          }
+        },
+        {
+          "type": "required_status_checks",
+          "parameters": {
+            "strict_required_status_checks_policy": false,
+            "required_status_checks": [{ "context": "✅ ci" }]
+          }
+        }
+      ]
+    }
+    EOF
+    fi
+
+    # Adding a repository to a GitHub app needs the browser
+    for app in {{ github_apps }}; do
+        echo "Add $repo to the $app app unless done: https://github.com/apps/$app/installations/new"
+    done
+
+    if [ -f lefthook.yml ]; then lefthook install; fi
+    direnv allow .

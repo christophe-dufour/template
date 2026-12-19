@@ -1,0 +1,95 @@
+# Questions asked by `copier copy`, and how the template is rendered.
+# The generated repo's files are in template/; this repo's own files stay out.
+
+_min_copier_version: "9.4"
+_subdirectory: template
+_answers_file: .copier-answers.yml
+
+# Square brackets instead of curly braces, so that just's and GitHub Actions'
+# own {{ }} pass through untouched.
+_envops:
+  block_start_string: "[%"
+  block_end_string: "%]"
+  variable_start_string: "[["
+  variable_end_string: "]]"
+  comment_start_string: "[#"
+  comment_end_string: "#]"
+
+project_name:
+  type: str
+  help: Project name, in kebab-case; also the GitHub repository's name
+  # The <project>/main layout names the folder main: take its parent's name then.
+  default: "[[ _copier_conf.dst_path.parent.name if _copier_conf.dst_path.name == 'main' else _copier_conf.dst_path.name ]]"
+  validator: "[% if not (project_name | regex_search('^[a-z][a-z0-9]*(-[a-z0-9]+)*$')) %]Use kebab-case: lowercase letters, digits and hyphens[% endif %]"
+
+github_owner:
+  type: str
+  help: GitHub owner of the repository
+  default: christophe-dufour
+
+visibility:
+  type: str
+  help: Visibility of the GitHub repository
+  choices: [private, public]
+  default: private
+
+ci_runner:
+  type: str
+  help: Runner of the CI jobs
+  choices:
+    GitHub-hosted (ubuntu-latest): ubuntu-latest
+    Self-hosted: self-hosted
+  default: ubuntu-latest
+
+tracker:
+  type: str
+  help: Where the project's work is tracked
+  choices:
+    Taisk: taisk
+    Linear: linear
+    GitHub Issues: github
+  default: taisk
+
+taisk_workspace:
+  type: str
+  help: Taisk workspace, as in https://<workspace>.taisk.app
+  when: "[[ tracker == 'taisk' ]]"
+  validator: "[% if not (taisk_workspace | regex_search('^[a-z0-9]+(-[a-z0-9]+)*$')) %]Use lowercase letters, digits and hyphens[% endif %]"
+
+taisk_space:
+  type: str
+  help: Key of the Taisk Space the project's Tasks live in (e.g. TPL)
+  when: "[[ tracker == 'taisk' ]]"
+  validator: "[% if not (taisk_space | regex_search('^[A-Z][A-Z0-9]{1,9}$')) %]Use 2 to 10 capital letters or digits, starting with a letter[% endif %]"
+
+linear_workspace:
+  type: str
+  help: Linear workspace, as in https://linear.app/<workspace>
+  when: "[[ tracker == 'linear' ]]"
+  validator: "[% if not (linear_workspace | regex_search('^[a-z0-9]+(-[a-z0-9]+)*$')) %]Use lowercase letters, digits and hyphens[% endif %]"
+
+linear_team:
+  type: str
+  help: Key of the Linear team the project's issues live in (e.g. IA)
+  when: "[[ tracker == 'linear' ]]"
+  validator: "[% if not (linear_team | regex_search('^[A-Z][A-Z0-9]{1,9}$')) %]Use 2 to 10 capital letters or digits, starting with a letter[% endif %]"
+
+parts:
+  type: str
+  help: Parts of the repository, one folder each (rules/ is always included)
+  multiselect: true
+  choices:
+    api (Go backend): api
+    web (TS/bun web app): web
+    www (TS/bun public site): www
+    cli (Go command-line tool): cli
+    proto (Protobuf API definitions): proto
+    infra (OpenTofu infrastructure): infra
+    docs (Markdown documentation): docs
+  default: []
+
+# Every part of the repository, in the catalogue's order; computed, never asked.
+all_parts:
+  type: yaml
+  when: false
+  default: "[[ ['api', 'web', 'www', 'cli', 'proto', 'infra', 'docs'] | select('in', parts) | list + ['rules'] ]]"
