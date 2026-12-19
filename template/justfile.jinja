@@ -14,8 +14,37 @@ github_apps := "renovate"
 default:
     @just --list --list-submodules
 
-# Set up every part
-setup:[% for part in all_parts %] [[ part ]]::setup[% endfor %]
+# Install the pinned tools, then set up every part
+setup: &&[% for part in all_parts %] [[ part ]]::setup[% endfor %]
+    @mise install --quiet
+
+# Check that this machine provides what the repository needs from it
+doctor:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    failed=0
+    # check <what> <how to fix it> <command…>
+    check() {
+        local what="$1" fix="$2"
+        shift 2
+        if "$@" > /dev/null 2>&1; then
+            echo "✓ $what"
+        else
+            echo "✗ $what: $fix"
+            failed=1
+        fi
+    }
+    age_key="${SOPS_AGE_KEY_FILE:-$HOME/Library/Application Support/sops/age/keys.txt}"
+    check git "install git" command -v git
+    check mise "install mise (https://mise.jdx.dev)" command -v mise
+    check direnv "install direnv and hook it into your shell (https://direnv.net)" command -v direnv
+    check "gh, signed in" "run \`gh auth login\`" gh auth status
+    check "age key in $age_key" "create it with \`age-keygen -o '$age_key'\`, or set SOPS_AGE_KEY_FILE" age-keygen -y "$age_key"
+    check "mise tools installed" "run \`just setup\`" test -z "$(mise ls --no-global --missing 2> /dev/null)"
+    if [ -f lefthook.yml ]; then
+        check "git hooks installed" "run \`lefthook install\`" lefthook check-install
+    fi
+    exit $failed
 
 # Format every part
 fmt:[% for part in all_parts %] [[ part ]]::fmt[% endfor %]
