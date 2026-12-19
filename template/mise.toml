@@ -1,7 +1,7 @@
 # Every tool the recipes, git hooks and CI call, pinned: `just setup` installs
 # them, and CI reads the same versions. The machine only brings what
 # `just doctor` checks.
-min_version = "2026.12.13"
+min_version = "2026.12.12"
 
 [tools]
 just = "1.59.0"
