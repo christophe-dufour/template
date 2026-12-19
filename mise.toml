@@ -1,0 +1,5 @@
+[tools]
+just = "1.59.0"
+uv = "0.13.6"
+# Installed with uv
+"pipx:copier" = "9.19.1"

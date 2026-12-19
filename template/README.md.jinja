@@ -1,0 +1,10 @@
+# [[ project_name ]]
+
+[% if tracker == 'taisk' -%]
+Tasks live in the [[ taisk_space ]] Space of [Taisk](https://[[ taisk_workspace ]].taisk.app).
+[% elif tracker == 'linear' -%]
+Issues live in the [[ linear_team ]] team of [Linear](https://linear.app/[[ linear_workspace ]]/team/[[ linear_team ]]).
+[% else -%]
+Issues live in this repository's [GitHub Issues](https://github.com/[[ github_owner ]]/[[ project_name ]]/issues).
+[% endif %]
+Run `just` to list what you can do.
