@@ -45,6 +45,90 @@ test:
     grep -q '^✓ mise tools installed' <<< "$out" || { echo "doctor: tools reported missing after setup"; echo "$out"; exit 1; }
     echo "✓ doctor names a missing age key and fails"
 
+    # The git hooks, in a repository whose rules/ part gets stub recipes:
+    # fmt formats probe.txt, lint and test fail on a marker in it, setup leaves a trace
+    dst="$tmp/hooks/main"
+    copier copy --quiet --vcs-ref HEAD --defaults --data taisk_workspace=example --data taisk_space=TST . "$dst"
+    cat > "$dst/rules/justfile" <<'EOF'
+    setup:
+        @touch "$(git rev-parse --git-dir)/setup-ran"
+    fmt:
+        if [ -f ../probe.txt ]; then sed 's/UNFORMATTED/formatted/' ../probe.txt > ../probe.tmp && mv ../probe.tmp ../probe.txt; fi
+    lint:
+        ! grep -q LINT_ERROR ../probe.txt 2> /dev/null
+    test:
+        ! grep -q TEST_FAIL ../probe.txt 2> /dev/null
+    build:
+    EOF
+    (
+        # A worktree is a new folder: trust the one holding them all
+        export MISE_TRUSTED_CONFIG_PATHS="$tmp/hooks"
+        cd "$dst"
+        git init --quiet --initial-branch main
+        git add --all
+        git commit --quiet --no-verify --message "Generate from template"
+        {{ just_executable() }} setup > /dev/null
+        mise exec -- lefthook check-install > /dev/null || { echo "hooks: not installed by just setup"; exit 1; }
+        # Whether setup ran since last asked
+        ran() { test -f "$(git rev-parse --git-dir)/setup-ran" && rm "$(git rev-parse --git-dir)/setup-ran"; }
+        ran
+
+        echo UNFORMATTED > probe.txt
+        git add probe.txt
+        git commit --quiet --message "Add a probe" > /dev/null 2>&1 || { echo "pre-commit: fails on a clean commit"; exit 1; }
+        test "$(git show HEAD:probe.txt)" = formatted || { echo "pre-commit: file not committed formatted"; exit 1; }
+        echo "✓ pre-commit commits a file formatted"
+
+        echo LINT_ERROR > probe.txt
+        git add probe.txt
+        git commit --quiet --message "Break lint" > /dev/null 2>&1 && { echo "pre-commit: lint error committed"; exit 1; }
+        echo "✓ pre-commit refuses a lint error"
+
+        git checkout --quiet -b side > /dev/null 2>&1
+        ran || { echo "post-checkout: setup not run on a branch checkout"; exit 1; }
+        git checkout --quiet HEAD -- probe.txt > /dev/null 2>&1
+        git commit --quiet --allow-empty --no-verify --message "Side"
+        git checkout --quiet main > /dev/null 2>&1
+        git merge --quiet --no-ff --no-commit side > /dev/null 2>&1
+        echo LINT_ERROR > probe.txt
+        git add probe.txt
+        git commit --quiet --no-edit > /dev/null 2>&1 || { echo "pre-commit: runs during a merge"; exit 1; }
+        echo "✓ pre-commit skipped during a merge"
+
+        git init --quiet --bare ../origin.git
+        git remote add origin ../origin.git
+        echo TEST_FAIL > probe.txt
+        git commit --quiet --no-verify --all --message "Break tests"
+        git push --quiet origin main > /dev/null 2>&1 && { echo "pre-push: failing test pushed"; exit 1; }
+        echo formatted > probe.txt
+        git commit --quiet --no-verify --all --message "Fix tests"
+        git push --quiet origin main > /dev/null 2>&1 || { echo "pre-push: passing check refused"; exit 1; }
+        echo "✓ pre-push refuses a failing test"
+
+        # Cleared after the checkout above
+        ran || true
+        git worktree add --quiet ../feature -b feature > /dev/null 2>&1
+        (cd ../feature && ran) || { echo "post-checkout: setup not run by git worktree add"; exit 1; }
+        echo "✓ git worktree add runs setup"
+
+        (cd ../feature && git commit --quiet --allow-empty --no-verify --message "Feature" && git push --quiet --no-verify origin feature)
+        git pull --quiet --no-rebase origin feature > /dev/null 2>&1
+        ran || { echo "post-merge: setup not run by git pull"; exit 1; }
+        git commit --quiet --allow-empty --no-verify --message "Main"
+        git checkout --quiet -b topic HEAD~1 > /dev/null 2>&1 && ran
+        git commit --quiet --allow-empty --no-verify --message "Topic"
+        git rebase --quiet main > /dev/null 2>&1
+        ran || { echo "post-rewrite: setup not run by git rebase"; exit 1; }
+        echo "✓ git pull and git rebase run setup"
+
+        # The installed hook aborts when lefthook is nowhere to be found
+        sed 's|^  elif /.*/lefthook -h|  elif false|' .git/hooks/pre-commit > ../pre-commit
+        out=$(env -i HOME="$tmp" PATH=/usr/bin:/bin sh ../pre-commit 2>&1) \
+            && { echo "hooks: skipped when lefthook is missing"; exit 1; }
+        grep -q "Can't find lefthook" <<< "$out" || { echo "hooks: lefthook missing, yet not said"; echo "$out"; exit 1; }
+        echo "✓ hooks fail when lefthook is missing"
+    )
+
     # The CI runs where it was asked to: GitHub's runner by default, or a self-hosted one
     grep -qx '    runs-on: ubuntu-latest' "$tmp/none/main/.github/workflows/ci.yml" \
         || { echo "CI runner: not ubuntu-latest by default"; exit 1; }
