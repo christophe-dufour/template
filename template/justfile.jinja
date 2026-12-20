@@ -14,10 +14,12 @@ github_apps := "renovate"
 default:
     @just --list --list-submodules
 
-# Install the pinned tools and the git hooks, then set up every part
-setup: &&[% for part in all_parts %] [[ part ]]::setup[% endfor %]
+# Install the pinned tools and the git hooks, then set up every part, with
+# the tools in PATH even where direnv isn't loaded (a fresh clone)
+setup:
     @mise install --quiet
     @if git rev-parse --git-dir > /dev/null 2>&1 && ! mise exec -- lefthook check-install > /dev/null 2>&1; then mise exec -- lefthook install; fi
+    @mise exec -- {{ just_executable() }}[% for part in all_parts %] [[ part ]]::setup[% endfor %]
 
 # Check that this machine provides what the repository needs from it
 doctor:
@@ -59,6 +61,18 @@ build:[% for part in all_parts %] [[ part ]]::build[% endfor %]
 
 # Lint, then test
 check: lint test
+[%- set servers = all_parts | select('in', ['api', 'web', 'www']) | list %]
+[%- if servers %]
+
+# Run every part that serves, together; Ctrl-C stops them all
+run:
+    #!/usr/bin/env bash
+    trap 'kill 0' EXIT
+[%- for part in servers %]
+    {{ just_executable() }} [[ part ]]::run &
+[%- endfor %]
+    wait
+[%- endif %]
 
 # Deploy every part that deploys
 deploy:[% for part in all_parts if part != 'rules' %] [[ part ]]::deploy[% endfor %]

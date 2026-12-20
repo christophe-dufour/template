@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package health.v1;
+
+// Tells whether the server is up.
+service HealthService {
+  // Answers when the server is up.
+  rpc Check(CheckRequest) returns (CheckResponse);
+}
+
+message CheckRequest {}
+
+message CheckResponse {}

@@ -106,3 +106,18 @@ task_id_prefix:
   type: str
   when: false
   default: "[[ '#' if tracker == 'github' else (taisk_space if tracker == 'taisk' else linear_team) ~ '-' ]]"
+
+# The tools each kind of part needs, pinned in the generated mise.toml only
+# when the part is chosen, and installed by its CI jobs; computed, never asked.
+part_tools:
+  type: yaml
+  when: false
+  default:
+    api: [go, golangci-lint, gotestsum]
+    cli: [go, golangci-lint, gotestsum]
+    web: [bun, biome]
+    www: [bun, biome]
+    proto: [buf]
+    infra: [opentofu]
+    docs: [rumdl]
+    rules: [jq, yq, lefthook]

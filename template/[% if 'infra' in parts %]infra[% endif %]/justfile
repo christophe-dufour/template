@@ -1,20 +1,26 @@
-# This part's recipes, run from its folder. Each is empty until the part is
-# scaffolded for its stack.
+# This part's recipes, run from its folder. The checks initialise the
+# providers first, as CI runs them on a fresh checkout; no backend is needed.
 
-# Set up this part
+# Install the providers, without a backend
 setup:
+    tofu init -backend=false -input=false > /dev/null
 
-# Format this part
+# Format the configuration
 fmt:
+    tofu fmt -recursive
 
-# Lint this part
-lint:
+# Check formatting and validate the configuration
+lint: setup
+    tofu fmt -recursive -check
+    tofu validate
 
-# Test this part
-test:
+# Run the tests of tests/
+test: setup
+    tofu test
 
-# Build this part
-build:
+# Validate the configuration: nothing to build until it is planned against a backend
+build: setup
+    tofu validate
 
 # Deploy this part
 deploy:

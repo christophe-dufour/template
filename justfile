@@ -41,15 +41,26 @@ test:
                 fi
             done
         done
-        # As on a new machine: the pinned tools installed by setup, then the checks
+        # As on a new machine: the pinned tools installed by setup, then the
+        # checks, with the tools in PATH as direnv and CI put them
         mise trust --quiet "$dst"
-        (cd "$dst" && {{ just_executable() }} setup > /dev/null && {{ just_executable() }} check > /dev/null) \
-            || { echo "$project: just setup or just check fails"; exit 1; }
+        (cd "$dst" && {{ just_executable() }} setup > /dev/null && mise exec -- just check > /dev/null && mise exec -- just build > /dev/null) \
+            || { echo "$project: just setup, check or build fails"; exit 1; }
         echo "✓ $project: $parts"
     }
     check_parts none '[]'
     check_parts cli-only '["cli"]'
     check_parts everything '["api","web","www","cli","proto","infra","docs"]'
+
+    # A repo pins only the tools of the parts it has
+    ! grep -qE '^(go|golangci-lint|gotestsum|bun|biome|buf|opentofu|rumdl) =' "$tmp/none/main/mise.toml" \
+        || { echo "none: pins a part's tool"; exit 1; }
+    for tool in go golangci-lint gotestsum; do
+        grep -q "^$tool = " "$tmp/cli-only/main/mise.toml" || { echo "cli-only: $tool not pinned"; exit 1; }
+    done
+    ! grep -qE '^(bun|biome|buf|opentofu|rumdl) =' "$tmp/cli-only/main/mise.toml" \
+        || { echo "cli-only: pins another part's tool"; exit 1; }
+    echo "✓ a repo pins only its parts' tools"
 
     # doctor names what the machine lacks, and fails
     out=$(cd "$tmp/none/main" && SOPS_AGE_KEY_FILE=/nonexistent {{ just_executable() }} doctor 2>&1) \
@@ -201,7 +212,10 @@ test:
     # a commit to it can be brought into a repository generated before
     src="$tmp/template"
     mkdir "$src"
-    git ls-files --cached --others --exclude-standard -z | xargs -0 -I {} rsync --relative {} "$src/"
+    # Files deleted from the working tree are left out; symlinks are kept
+    while IFS= read -r -d '' file; do
+        if [ -e "$file" ] || [ -L "$file" ]; then rsync --links --relative "$file" "$src/"; fi
+    done < <(git ls-files --cached --others --exclude-standard -z)
     git -C "$src" init --quiet --initial-branch main
     git -C "$src" add --all
     git -C "$src" commit --quiet --message "Template"

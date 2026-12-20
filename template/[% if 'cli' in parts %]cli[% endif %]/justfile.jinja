@@ -1,0 +1,28 @@
+# This part's recipes, run from its folder.
+
+# Download the Go modules
+setup:
+    go mod download
+
+# Format the Go code
+fmt:
+    golangci-lint fmt
+
+# Lint and check formatting (config in .golangci.yml)
+lint:
+    golangci-lint run
+
+# Test
+test:
+    gotestsum --format pkgname --format-hide-empty-pkg -- ./...
+
+# Build the tool into dist/[[ project_name ]]
+build:
+    go build -o dist/[[ project_name ]] ./cmd/[[ project_name ]]
+
+# Run the tool with the arguments given
+run *args:
+    go run ./cmd/[[ project_name ]] {{ args }}
+
+# Deploy this part
+deploy:

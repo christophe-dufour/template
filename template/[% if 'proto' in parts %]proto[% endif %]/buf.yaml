@@ -1,0 +1,6 @@
+# buf's config: the Protobuf definitions are this folder's.
+version: v2
+lint:
+  use: [STANDARD]
+breaking:
+  use: [FILE]
