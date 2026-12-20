@@ -1,0 +1,8 @@
+jobs:
+  changes:
+    name: 🔎 find changed parts
+  typecheck-api:
+    name: 🧹 typecheck api
+    needs: [changes]
+    steps:
+      - run: just api::typecheck

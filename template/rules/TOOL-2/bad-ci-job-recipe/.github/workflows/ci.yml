@@ -1,0 +1,8 @@
+jobs:
+  changes:
+    name: 🔎 find changed parts
+  lint-api:
+    name: 🧹 lint api
+    needs: [changes]
+    steps:
+      - run: just api::test

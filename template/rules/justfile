@@ -8,9 +8,10 @@ setup:
 # Format this part
 fmt:
 
-# Check the repository against every rule
-lint:
-    @mise exec -- ./run lint
+# Check the repository against every rule, or those given, and the git hooks' config
+lint *ids:
+    @mise exec -- ./run lint {{ ids }}
+    @cd .. && mise exec -- lefthook validate > /dev/null
 
 # Prove every rule's check against its fixtures
 test:

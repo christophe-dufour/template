@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# TOOL-2: every part's recipes and every lefthook command are named with a
-# shared verb.
+# TOOL-2: every part's recipes, every lefthook command and every CI check and
+# deploy job are named with a shared verb, the job as `<emoji> <verb> [<what>]`;
+# one named after a part runs `just <part>::<verb>`, one naming nothing
+# `just <verb>`.
 # Given a repository folder, checks it; given none, this repository.
 set -euo pipefail
 root="${1:-.}"
@@ -17,5 +19,28 @@ if [ -f "$root/lefthook.yml" ]; then
     for command in $(yq '.[] | select(tag == "!!map") | .commands // {} | keys | .[]' "$root/lefthook.yml"); do
         case "$verbs" in *" $command "*) ;; *) echo "lefthook command $command: name it with a shared verb:$verbs"; failed=1 ;; esac
     done
+fi
+# The CI's check and deploy jobs, told apart from setup and cleanup ones by
+# what they need (CI-1)
+workflow="$root/.github/workflows/ci.yml"
+if [ -f "$workflow" ]; then
+    while IFS=$'\t' read -r job name runs; do
+        read -r _ verb part extra <<< "$name"
+        case "$verbs" in *" $verb "*) ;; *) echo "CI job $job ($name): name it <emoji> <verb> [<what>], with a shared verb:$verbs"; failed=1; continue ;; esac
+        if [ -z "$part" ]; then
+            recipe="just $verb"
+        elif [ -f "$root/$part/justfile" ]; then
+            recipe="just $part::$verb"
+        else
+            continue
+        fi
+        case " $runs " in *" $recipe "*) ;; *) echo "CI job $job ($name): run \`$recipe\`"; failed=1 ;; esac
+    done < <(yq -o json '.jobs' "$workflow" | jq -r '
+        (map_values(.needs // [] | if type == "string" then [.] else . end | sort)) as $needs
+        | ([$needs | to_entries[] | select(.value == []) | .key] | sort) as $setup
+        | ([$needs | to_entries[] | select($setup != [] and .value == $setup) | .key] | sort) as $check
+        | ([$needs | to_entries[] | select($check != [] and .value == $check) | .key] | sort) as $deploy
+        | to_entries[] | select(.key as $key | $check + $deploy | index($key))
+        | [.key, (.value.name // .key), ([.value.steps[]?.run // empty] | join(" ") | gsub("[\t\n]"; " "))] | @tsv')
 fi
 exit $failed

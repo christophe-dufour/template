@@ -1,23 +1,147 @@
 name: CI
 
+# One flow for every change: the checks the git hooks run, then the deploys
+# on main.
 on:
+  # Edited: a pull request's new title is checked again (GIT-2), by the
+  # pull-request job alone; a new base, which changes the code checked, by
+  # every job.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+# pipefail, so that a command piped into tee still fails its step.
+defaults:
+  run:
+    shell: bash
 
+# Four groups of jobs, run one after the other (CI-1): setup, check, deploy
+# and cleanup. Each part's lint, test and build is a check of its own, named
+# after its recipe (TOOL-2). On a pull request, the checks of the parts it
+# doesn't change are skipped; a push to main checks and deploys everything.
+# The ci job sums the run up: it is the check main requires.
+#
+# A push to a pull request cancels its previous run; an edit that keeps the
+# base runs in a group of its own, so it never cancels a running check. On
+# main each run has its own group, and deploys share one that never cancels.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.ref, github.event.action == 'edited' && !github.event.changes.base) || github.run_id }}
+  cancel-in-progress: true
+[% set ns = namespace(checks=[]) %]
 jobs:
-  # The check main requires (see `just bootstrap`).
-  ci:
-    name: ✅ ci
+  # ─── 1. Setup ───
+
+  # The parts a pull request changes: each output is 'true' when the part's
+  # checks must run, always on a push. A change to a file every part reads
+  # runs them all. Skipped on an edit that keeps the base, which changes no
+  # code, and so are the checks.
+  changes:
+    name: 🔎 find changed parts
+    if: ${{ !(github.event.action == 'edited' && !github.event.changes.base) }}
+    # Lists the pull request's files through the GitHub API.
+    permissions:
+      pull-requests: read
+    runs-on: [[ ci_runner ]]
+    outputs:
+      # rules/ checks the whole repository: its jobs always run.
+      rules: ${{ true }}
+[%- for part in all_parts if part != 'rules' %]
+      [[ part ]]: ${{ github.event_name == 'push' || steps.filter.outputs.[[ part ]] == 'true' }}
+[%- endfor %]
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            root: &root [mise.toml, justfile, lefthook.yml, .github/workflows/ci.yml]
+[%- for part in all_parts if part != 'rules' %]
+            [[ part ]]: [*root, [[ part ]]/**]
+[%- endfor %]
+
+  # ─── 2. Check, once the setup is done ───
+[%- for part in all_parts %]
+[%- for verb, emoji in [('lint', '🧹'), ('test', '🧪'), ('build', '📦')] %]
+[%- set ns.checks = ns.checks + [verb ~ '-' ~ part] %]
+
+  [[ verb ]]-[[ part ]]:
+    name: [[ emoji ]] [[ verb ]] [[ part ]]
+    needs: [changes]
+    if: needs.changes.outputs.[[ part ]] == 'true'
     runs-on: [[ ci_runner ]]
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
         with:
-          install_args: just lefthook
-      - run: lefthook validate
-      - run: just check
+          install_args: just[% if part == 'rules' %] jq yq lefthook[% endif %]
+      - id: run
+        run: just [[ part ]]::[[ verb ]] 2>&1 | tee "$RUNNER_TEMP/out"
+      - if: always()
+        run: echo "### ${{ steps.run.outcome == 'success' && '✅' || '❌' }} [[ verb ]] [[ part ]]" >> "$GITHUB_STEP_SUMMARY"
+[%- endfor %]
+[%- endfor %]
+
+  # The pull request's branch and title (GIT-1, GIT-2), read from the event's
+  # file. A push has no pull request, and passes. It runs whatever the setup's
+  # outcome, so that it also runs on an edit that skips the setup.
+  pull-request:
+    name: 🔖 check pull-request
+    needs: [changes]
+    if: ${{ !cancelled() }}
+    runs-on: [[ ci_runner ]]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: just jq yq lefthook
+      - id: run
+        run: just rules::lint GIT-1 GIT-2 2>&1 | tee "$RUNNER_TEMP/out"
+      # The title and branch go through the environment, never into the
+      # script, which they could inject into.
+      - if: always()
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          {
+            echo "### ${{ steps.run.outcome == 'success' && '✅ Branch and title follow GIT-1 and GIT-2' || '❌ Branch or title breaks GIT-1 or GIT-2' }}"
+            if [ -n "$BRANCH" ]; then echo "- Branch: \`$BRANCH\`"; echo "- Title: $TITLE"; fi
+            if [ "${{ steps.run.outcome }}" != success ]; then echo; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+[%- set ns.checks = ns.checks + ['pull-request'] %]
+
+  # ─── 3. Deploy, on main, once every check passed ───
+
+  # Never cancelled by a newer run, which waits for it. A deploy cancelled by
+  # hand halfway is finished by rerunning it: each part's deploy can be run
+  # again.
+  deploy:
+    name: 🚀 deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [[ ns.checks | tojson ]]
+    concurrency:
+      group: ${{ github.workflow }}-deploy
+      cancel-in-progress: false
+    runs-on: [[ ci_runner ]]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: just
+      - run: just deploy
+
+  # ─── 4. Cleanup, once everything else is done ───
+
+  # The one job that sums the run up, and the check main requires (see
+  # `just bootstrap`): it fails when a job failed or was cancelled. A job
+  # skipped, for a part the pull request doesn't change, on an edit that
+  # keeps the base, or a deploy off main, passes.
+  ci:
+    name: ✅ ci
+    needs: [[ (['changes'] + ns.checks + ['deploy']) | tojson ]]
+    if: always()
+    runs-on: [[ ci_runner ]]
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

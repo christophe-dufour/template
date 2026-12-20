@@ -15,3 +15,6 @@ test:
 
 # Build this part
 build:
+
+# Deploy this part
+deploy:

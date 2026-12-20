@@ -30,6 +30,17 @@ test:
             fi
         done
         grep -qx "# $project" "$dst/README.md" || { echo "$project: not named after its folder"; exit 1; }
+        # A valid workflow, with a lint, test and build check for each part, rules included
+        actionlint -shellcheck= "$dst/.github/workflows/ci.yml" || { echo "$project: CI workflow invalid"; exit 1; }
+        for part in "${all[@]}"; do
+            for verb in lint test build; do
+                if [ "$part" = rules ] || grep -q "\"$part\"" <<< "$parts"; then
+                    grep -qx "    name: .* $verb $part" "$dst/.github/workflows/ci.yml" || { echo "$project: no $verb $part CI job"; exit 1; }
+                else
+                    ! grep -qx "    name: .* $verb $part" "$dst/.github/workflows/ci.yml" || { echo "$project: $verb $part CI job, yet $part not chosen"; exit 1; }
+                fi
+            done
+        done
         # As on a new machine: the pinned tools installed by setup, then the checks
         mise trust --quiet "$dst"
         (cd "$dst" && {{ just_executable() }} setup > /dev/null && {{ just_executable() }} check > /dev/null) \
