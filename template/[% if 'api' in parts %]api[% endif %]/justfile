@@ -1,20 +1,28 @@
-# This part's recipes, run from its folder. Each is empty until the part is
-# scaffolded for its stack.
+# This part's recipes, run from its folder.
 
-# Set up this part
+# Download the Go modules
 setup:
+    go mod download
 
-# Format this part
+# Format the Go code
 fmt:
+    golangci-lint fmt
 
-# Lint this part
+# Lint and check formatting (config in .golangci.yml)
 lint:
+    golangci-lint run
 
-# Test this part
+# Test
 test:
+    gotestsum --format pkgname --format-hide-empty-pkg -- ./...
 
-# Build this part
+# Build the server into dist/server
 build:
+    go build -o dist/server ./cmd/server
+
+# Run the server locally
+run:
+    go run ./cmd/server
 
 # Deploy this part
 deploy:

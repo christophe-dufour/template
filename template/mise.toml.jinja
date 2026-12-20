@@ -1,0 +1,38 @@
+# Every tool the recipes, git hooks and CI call, pinned: `just setup` installs
+# them, and CI reads the same versions. The machine only brings what
+# `just doctor` checks.
+min_version = "2026.12.12"
+
+[tools]
+just = "1.59.0"
+lefthook = "2.3.3"
+sops = "3.13.3"
+age = "1.3.2"
+uv = "0.13.6"
+# Read by the rules' checks
+jq = "1.8.1"
+yq = "4.55.1"
+# Run by `copier update`; installed with uv
+"pipx:copier" = "9.19.1"
+[#- The versions of the tools only some parts need (part_tools in copier.yml) #]
+[%- set versions = {
+  'go': '1.27.5',
+  'golangci-lint': '2.16.0',
+  'gotestsum': '1.13.0',
+  'bun': '1.5.0',
+  'biome': '2.6.11',
+  'buf': '1.76.0',
+  'opentofu': '1.13.12',
+  'rumdl': '0.4.2',
+} %]
+[%- set ns = namespace(pinned=['jq', 'yq', 'lefthook']) %]
+[%- for part in all_parts %]
+[%- set tools = part_tools[part] | reject('in', ns.pinned) | list %]
+[%- if tools %]
+# [[ part ]]
+[%- for tool in tools %]
+[[ tool ]] = "[[ versions[tool] ]]"
+[%- endfor %]
+[%- set ns.pinned = ns.pinned + tools %]
+[%- endif %]
+[%- endfor %]

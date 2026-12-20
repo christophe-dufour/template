@@ -1,20 +1,30 @@
-# This part's recipes, run from its folder. Each is empty until the part is
-# scaffolded for its stack.
+# This part's recipes, run from its folder. The checks install the
+# dependencies first, as CI runs them on a fresh checkout.
 
-# Set up this part
+# Install the dependencies from bun.lock
 setup:
+    bun install --frozen-lockfile
 
-# Format this part
-fmt:
+# Format the code
+fmt: setup
+    biome check --write
 
-# Lint this part
-lint:
+# Lint, check formatting and type-check (config in biome.json, tsconfig.json)
+lint: setup
+    biome check
+    bun x tsc
 
-# Test this part
-test:
+# Test
+test: setup
+    bun test
 
-# Build this part
-build:
+# Build the site into dist/
+build: setup
+    bun x vite build
+
+# Run the development server
+run: setup
+    bun x vite
 
 # Deploy this part
 deploy:

@@ -1,19 +1,20 @@
-# This part's recipes, run from its folder. Each is empty until the part is
-# scaffolded for its stack.
+# This part's recipes, run from its folder.
 
 # Set up this part
 setup:
 
-# Format this part
+# Format the Markdown
 fmt:
+    rumdl fmt .
 
-# Lint this part
+# Lint the Markdown
 lint:
+    rumdl check .
 
-# Test this part
+# Markdown has no tests
 test:
 
-# Build this part
+# Markdown is published as it is: nothing to build
 build:
 
 # Deploy this part

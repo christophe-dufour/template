@@ -1,20 +1,32 @@
-# This part's recipes, run from its folder. Each is empty until the part is
-# scaffolded for its stack.
+# This part's recipes, run from its folder.
 
 # Set up this part
 setup:
 
-# Format this part
+# Format the definitions
 fmt:
+    buf format --write
 
-# Lint this part
+# Lint the definitions (config in buf.yaml)
 lint:
+    buf lint
+    buf format --exit-code > /dev/null
 
-# Test this part
+# Check for breaking changes against main's definitions; skipped where main
+# has none, as on a shallow CI checkout
 test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    main=$(git rev-parse --verify --quiet origin/main 2> /dev/null || git rev-parse --verify --quiet main 2> /dev/null) || exit 0
+    git cat-file -e "$main:proto/buf.yaml" 2> /dev/null || exit 0
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    git archive "$main" proto | tar -x -C "$tmp"
+    buf breaking --against "$tmp/proto"
 
-# Build this part
+# Build the definitions into an image, to check they compile
 build:
+    buf build --output /dev/null
 
 # Deploy this part
 deploy:

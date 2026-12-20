@@ -1,0 +1,8 @@
+run "plan" {
+  command = plan
+
+  assert {
+    condition     = output.project == "[[ project_name ]]"
+    error_message = "the project output is not the project's name"
+  }
+}
