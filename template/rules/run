@@ -6,13 +6,14 @@
 #   it, fixtures named good* and bad* (files or folders), at least one bad.
 # - unchecked.md, the reason the rule has no check.
 #
-# Usage: run lint   checks the repository against every rule
-#        run test   proves every check against its fixtures
+# Usage: run lint [ID...]   checks the repository against every rule, or those given
+#        run test           proves every check against its fixtures
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 mode="${1:-}"
-case "$mode" in lint | test) ;; *) echo "usage: $0 lint|test" >&2; exit 2 ;; esac
+case "$mode" in lint | test) ;; *) echo "usage: $0 lint [ID...] | test" >&2; exit 2 ;; esac
+shift
 
 ids=$(grep -hoE '^- \*\*[A-Z]+-[0-9]+\*\*' .claude/rules/*.md | sed -E 's/^- \*\*//; s/\*\*$//' | sort)
 folders=$(find rules -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | grep -E '^[A-Z]+-[0-9]+$' | sort)
@@ -25,6 +26,9 @@ for id in $(comm -13 <(echo "$ids") <(echo "$folders")); do
 done
 
 for id in $ids; do
+    if [ $# -gt 0 ]; then
+        case " $* " in *" $id "*) ;; *) continue ;; esac
+    fi
     dir="rules/$id"
     if [ -x "$dir/check" ]; then
         if [ "$mode" = lint ]; then

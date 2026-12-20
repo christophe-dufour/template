@@ -1,0 +1,21 @@
+jobs:
+  changes:
+    name: 🔎 find changed parts
+  lint-api:
+    name: 🧹 lint api
+    needs: [changes]
+    steps:
+      - run: just api::lint 2>&1 | tee "$RUNNER_TEMP/out"
+  pull-request:
+    name: 🔖 check pull-request
+    needs: [changes]
+    steps:
+      - run: just rules::lint GIT-1 GIT-2
+  deploy:
+    name: 🚀 deploy
+    needs: [lint-api, pull-request]
+    steps:
+      - run: just deploy
+  ci:
+    name: ✅ ci
+    needs: [changes, lint-api, pull-request, deploy]

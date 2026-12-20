@@ -1,0 +1,5 @@
+lint:
+    echo lint
+
+test:
+    echo test
