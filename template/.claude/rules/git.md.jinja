@@ -1,0 +1,12 @@
+# Git
+
+[% if tracker == 'taisk' -%]
+- **GIT-1** Name a branch after its Task's `branch_name` (`[[ branch_prefix ]]12-add-login`, from the [[ taisk_space ]] Space's key); only `main` has another name.
+- **GIT-2** Title a pull request `[[ '[' ~ task_id_prefix ]]12] <its Task's title>`, with its Task's identifier.
+[% elif tracker == 'linear' -%]
+- **GIT-1** Name a branch after its Linear issue (`[[ branch_prefix ]]12-add-login`, from the [[ linear_team ]] team's key, with or without a `<user>/` prefix); only `main` has another name.
+- **GIT-2** Title a pull request `[[ '[' ~ task_id_prefix ]]12] <its issue's title>`, with its issue's identifier.
+[% else -%]
+- **GIT-1** Name a branch after its GitHub issue (`12-add-login`, from its number); only `main` has another name.
+- **GIT-2** Title a pull request `[[ '[#12]' ]] <its issue's title>`, with its issue's number.
+[% endif -%]

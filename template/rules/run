@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Runs the repository's rules. Each rule of .claude/rules/*.md, a line starting
+# with `- **<ID>**`, has a folder rules/<ID>/ holding either:
+# - check, an executable: given a path, it checks that fixture; given none, the
+#   repository. It exits 0 when the rule holds, else says what breaks it. With
+#   it, fixtures named good* and bad* (files or folders), at least one bad.
+# - unchecked.md, the reason the rule has no check.
+#
+# Usage: run lint   checks the repository against every rule
+#        run test   proves every check against its fixtures
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+mode="${1:-}"
+case "$mode" in lint | test) ;; *) echo "usage: $0 lint|test" >&2; exit 2 ;; esac
+
+ids=$(grep -hoE '^- \*\*[A-Z]+-[0-9]+\*\*' .claude/rules/*.md | sed -E 's/^- \*\*//; s/\*\*$//' | sort)
+folders=$(find rules -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | grep -E '^[A-Z]+-[0-9]+$' | sort)
+failed=0
+fail() { echo "✗ $1"; failed=1; }
+
+# Every folder belongs to a rule
+for id in $(comm -13 <(echo "$ids") <(echo "$folders")); do
+    fail "$id: rules/$id/ matches no rule of .claude/rules/"
+done
+
+for id in $ids; do
+    dir="rules/$id"
+    if [ -x "$dir/check" ]; then
+        if [ "$mode" = lint ]; then
+            if out=$("$dir/check" 2>&1); then echo "✓ $id"; else fail "$id: $out"; fi
+            continue
+        fi
+        bad=0 good=0 ok=1
+        for fixture in "$dir"/good* "$dir"/bad*; do
+            [ -e "$fixture" ] || continue
+            name=$(basename "$fixture")
+            if out=$("$dir/check" "$fixture" 2>&1); then passed=1; else passed=0; fi
+            case "$name" in
+                good*) good=$((good + 1)); [ $passed = 1 ] || { fail "$id: rejects $name: $out"; ok=0; } ;;
+                bad*) bad=$((bad + 1)); [ $passed = 0 ] || { fail "$id: accepts $name"; ok=0; } ;;
+            esac
+        done
+        if [ $bad = 0 ]; then
+            fail "$id: no bad* fixture in $dir/ to prove its check"
+        elif [ $ok = 1 ]; then
+            echo "✓ $id ($good good, $bad bad)"
+        fi
+    elif [ -f "$dir/unchecked.md" ]; then
+        [ "$mode" = test ] && echo "- $id unchecked: $(head -n 1 "$dir/unchecked.md")"
+    elif [ -d "$dir" ]; then
+        fail "$id: $dir/ has neither an executable check nor unchecked.md"
+    else
+        fail "$id: no rules/$id/ folder: add a check and its fixtures, or unchecked.md"
+    fi
+done
+exit $failed

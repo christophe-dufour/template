@@ -1,5 +1,6 @@
-# This part's recipes, run from its folder. Each is empty until the part is
-# scaffolded for its stack.
+# The repository's rules: each rule of .claude/rules/ has a folder here, with
+# a check proven by good and bad fixtures, or the reason it has none (see run).
+# The checks call the tools pinned in mise.toml, through mise.
 
 # Set up this part
 setup:
@@ -7,11 +8,13 @@ setup:
 # Format this part
 fmt:
 
-# Lint this part
+# Check the repository against every rule
 lint:
+    @mise exec -- ./run lint
 
-# Test this part
+# Prove every rule's check against its fixtures
 test:
+    @mise exec -- ./run test
 
 # Build this part
 build:

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# TOOL-2: every part's recipes and every lefthook command are named with a
+# shared verb.
+# Given a repository folder, checks it; given none, this repository.
+set -euo pipefail
+root="${1:-.}"
+verbs=" setup fmt lint test build check run deploy "
+failed=0
+for justfile in "$root"/*/justfile; do
+    [ -f "$justfile" ] || continue
+    part=$(basename "$(dirname "$justfile")")
+    for recipe in $(just --justfile "$justfile" --working-directory "$(dirname "$justfile")" --summary); do
+        case "$verbs" in *" $recipe "*) ;; *) echo "recipe $part::$recipe: name it with a shared verb:$verbs"; failed=1 ;; esac
+    done
+done
+if [ -f "$root/lefthook.yml" ]; then
+    for command in $(yq '.[] | select(tag == "!!map") | .commands // {} | keys | .[]' "$root/lefthook.yml"); do
+        case "$verbs" in *" $command "*) ;; *) echo "lefthook command $command: name it with a shared verb:$verbs"; failed=1 ;; esac
+    done
+fi
+exit $failed

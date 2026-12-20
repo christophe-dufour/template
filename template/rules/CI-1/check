@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# CI-1: each CI job is in one of four groups, run one after the other: setup
+# jobs need nothing, checks need every setup job, deploys need every check,
+# and cleanup jobs need every setup, check and deploy job.
+# Given a workflow file, checks it; given none, .github/workflows/ci.yml.
+set -euo pipefail
+workflow="${1:-.github/workflows/ci.yml}"
+yq -o json '.jobs' "$workflow" | jq -r '
+    # Each job and what it needs, as a sorted list
+    (map_values(.needs // [] | if type == "string" then [.] else . end | sort)) as $needs
+    | ([$needs | to_entries[] | select(.value == []) | .key] | sort) as $setup
+    | ([$needs | to_entries[] | select($setup != [] and .value == $setup) | .key] | sort) as $check
+    | ([$needs | to_entries[] | select($check != [] and .value == $check) | .key] | sort) as $deploy
+    | ($setup + $check + $deploy) as $before
+    | $needs | to_entries[]
+    | select(.value != [] and .value != $setup and .value != $check and (.value | contains($before) | not))
+    | "job \(.key) needs \(.value | join(", ")): a setup job needs nothing, a check every setup job (\($setup | join(", "))), a deploy every check, a cleanup job every other job"
+' | { if read -r line; then echo "$line"; cat; exit 1; fi; }

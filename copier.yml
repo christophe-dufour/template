@@ -93,3 +93,16 @@ all_parts:
   type: yaml
   when: false
   default: "[[ ['api', 'web', 'www', 'cli', 'proto', 'infra', 'docs'] | select('in', parts) | list + ['rules'] ]]"
+
+# How a Task's branch name starts (tst-), and its identifier in a pull
+# request's title (TST-, or # for GitHub Issues), after the tracker; computed,
+# never asked (GIT-1, GIT-2).
+branch_prefix:
+  type: str
+  when: false
+  default: "[[ '' if tracker == 'github' else ((taisk_space if tracker == 'taisk' else linear_team) | lower) ~ '-' ]]"
+
+task_id_prefix:
+  type: str
+  when: false
+  default: "[[ '#' if tracker == 'github' else (taisk_space if tracker == 'taisk' else linear_team) ~ '-' ]]"

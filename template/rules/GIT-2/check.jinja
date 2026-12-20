@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# GIT-2: a pull request's title starts with its [[ 'Task' if tracker == 'taisk' else 'issue' ]]'s identifier.
+# Given a GitHub pull_request event file, checks its title; given none, the
+# pull request's on CI, and passes elsewhere.
+set -euo pipefail
+if [ $# -gt 0 ]; then
+    event="$1"
+elif [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+    event="$GITHUB_EVENT_PATH"
+else
+    exit 0
+fi
+title=$(jq -r '.pull_request.title' "$event")
+
+prefix=[[ task_id_prefix | tojson ]]
+if ! grep -Eq -- "^\\[${prefix}[0-9]+\\] [^ ]" <<< "$title"; then
+    echo "title \"$title\": start it with [${prefix}<number>] and a space (e.g. [${prefix}12] Add login)"
+    exit 1
+fi

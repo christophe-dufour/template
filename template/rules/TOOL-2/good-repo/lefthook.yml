@@ -1,0 +1,8 @@
+pre-commit:
+  commands:
+    lint:
+      run: just lint
+pre-push:
+  commands:
+    check:
+      run: just check

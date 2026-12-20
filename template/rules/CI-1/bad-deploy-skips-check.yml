@@ -1,0 +1,8 @@
+jobs:
+  changes: {}
+  lint-api:
+    needs: [changes]
+  test-api:
+    needs: [changes]
+  deploy:
+    needs: [lint-api]
