@@ -153,6 +153,37 @@ test:
         || { echo "tracker: GitHub Issues off while they are the tracker"; exit 1; }
     echo "✓ tracker: Taisk by default, Linear and GitHub Issues when asked"
 
+    # Each tracker's rules hold against their fixtures (Taisk's ran with just check)
+    for tracker in linear github; do
+        mise trust --quiet "$tmp/$tracker/main"
+        (cd "$tmp/$tracker/main" && {{ just_executable() }} rules::test > /dev/null) \
+            || { echo "rules: $tracker's checks fail their fixtures"; exit 1; }
+    done
+    echo "✓ rules: each tracker's checks pass their fixtures"
+
+    # The rules runner fails on a check its fixtures don't prove, and on a rule
+    # with neither a check nor a reason
+    dst="$tmp/none/main"
+    # expect_rules_failure <what> <line the runner must print>
+    expect_rules_failure() {
+        local out
+        out=$(cd "$dst" && {{ just_executable() }} rules::test 2>&1) && { echo "rules: passes $1"; exit 1; }
+        grep -qF -- "$2" <<< "$out" || { echo "rules: $1, yet not said"; echo "$out"; exit 1; }
+    }
+    cp "$dst/rules/GIT-1/good-task-branch.json" "$dst/rules/GIT-1/bad-in-name-only.json"
+    expect_rules_failure "a check accepting a bad fixture" "✗ GIT-1: accepts bad-in-name-only.json"
+    rm "$dst/rules/GIT-1/bad-in-name-only.json"
+    cp "$dst/rules/GIT-1/bad-no-number.json" "$dst/rules/GIT-1/good-in-name-only.json"
+    expect_rules_failure "a check rejecting a good fixture" "✗ GIT-1: rejects good-in-name-only.json"
+    rm "$dst/rules/GIT-1/good-in-name-only.json"
+    echo '- **GIT-9** A rule with no folder.' >> "$dst/.claude/rules/git.md"
+    expect_rules_failure "a rule with no folder" "✗ GIT-9: no rules/GIT-9/ folder"
+    mkdir "$dst/rules/GIT-9"
+    expect_rules_failure "a rule with neither a check nor a reason" "✗ GIT-9: rules/GIT-9/ has neither"
+    echo "Nothing to check it against." > "$dst/rules/GIT-9/unchecked.md"
+    (cd "$dst" && {{ just_executable() }} rules::test > /dev/null) || { echo "rules: an unchecked rule with a reason fails"; exit 1; }
+    echo "✓ rules: a check its fixtures don't prove, or a rule with neither check nor reason, fails"
+
     # A copy of the working tree as a template repository of its own, so that
     # a commit to it can be brought into a repository generated before
     src="$tmp/template"

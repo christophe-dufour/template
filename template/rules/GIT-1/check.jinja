@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# GIT-1: a branch is named after its [[ 'Task' if tracker == 'taisk' else 'issue' ]]; only main has another name.
+# Given a GitHub pull_request event file, checks its branch; given none, the
+# pull request's on CI, else the current branch.
+set -euo pipefail
+if [ $# -gt 0 ]; then
+    branch=$(jq -r '.pull_request.head.ref' "$1")
+elif [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+    branch=$(jq -r '.pull_request.head.ref' "$GITHUB_EVENT_PATH")
+else
+    branch=$(git branch --show-current 2> /dev/null || true)
+fi
+case "$branch" in "" | main) exit 0 ;; esac
+
+prefix=[[ branch_prefix | tojson ]]
+pattern="^[[ '([a-z0-9._-]+/)?' if tracker == 'linear' ]]${prefix}[0-9]+-[a-z0-9]+(-[a-z0-9]+)*\$"
+if ! grep -Eq -- "$pattern" <<< "$branch"; then
+    echo "branch $branch: name it ${prefix}<number>-<slug>, after its [[ 'Task' if tracker == 'taisk' else 'issue' ]] (e.g. ${prefix}12-add-login)"
+    exit 1
+fi

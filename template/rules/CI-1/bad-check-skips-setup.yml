@@ -1,0 +1,7 @@
+jobs:
+  changes: {}
+  neon: {}
+  lint-api:
+    needs: [changes]
+  test-api:
+    needs: [changes, neon]

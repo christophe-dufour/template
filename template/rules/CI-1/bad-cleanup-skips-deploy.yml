@@ -1,0 +1,10 @@
+jobs:
+  changes: {}
+  lint-api:
+    needs: [changes]
+  deploy:
+    needs: [lint-api]
+  migrate:
+    needs: [lint-api]
+  ci:
+    needs: [changes, lint-api, deploy]
