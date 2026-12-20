@@ -13,6 +13,8 @@ test:
     export PYTHONWARNINGS=ignore
     export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
     export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+    # The template's own pull request, on CI, is none of the generated repos' (GIT-1, GIT-2)
+    unset GITHUB_EVENT_NAME GITHUB_EVENT_PATH
     all=(api web www cli proto infra docs rules)
 
     # Generates <project>/main with the parts given as JSON, then checks that
