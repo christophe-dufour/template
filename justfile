@@ -124,7 +124,7 @@ test:
         # The installed hook aborts when lefthook is nowhere to be found
         sed 's|^  elif /.*/lefthook -h|  elif false|' .git/hooks/pre-commit > ../pre-commit
         out=$(env -i HOME="$tmp" PATH=/usr/bin:/bin sh ../pre-commit 2>&1) \
-            && { echo "hooks: skipped when lefthook is missing"; exit 1; }
+            && { echo "hooks: skipped when lefthook is missing"; env -i LEFTHOOK_VERBOSE=1 HOME="$tmp" PATH=/usr/bin:/bin sh ../pre-commit 2>&1 | grep -E '^\+' | head -20; exit 1; }
         grep -q "Can't find lefthook" <<< "$out" || { echo "hooks: lefthook missing, yet not said"; echo "$out"; exit 1; }
         echo "✓ hooks fail when lefthook is missing"
     )
