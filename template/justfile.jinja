@@ -14,9 +14,10 @@ github_apps := "renovate"
 default:
     @just --list --list-submodules
 
-# Install the pinned tools, then set up every part
+# Install the pinned tools and the git hooks, then set up every part
 setup: &&[% for part in all_parts %] [[ part ]]::setup[% endfor %]
     @mise install --quiet
+    @if git rev-parse --git-dir > /dev/null 2>&1 && ! mise exec -- lefthook check-install > /dev/null 2>&1; then mise exec -- lefthook install; fi
 
 # Check that this machine provides what the repository needs from it
 doctor:
@@ -41,9 +42,7 @@ doctor:
     check "gh, signed in" "run \`gh auth login\`" gh auth status
     check "age key in $age_key" "create it with \`age-keygen -o '$age_key'\`, or set SOPS_AGE_KEY_FILE" age-keygen -y "$age_key"
     check "mise tools installed" "run \`just setup\`" test -z "$(mise ls --no-global --missing 2> /dev/null)"
-    if [ -f lefthook.yml ]; then
-        check "git hooks installed" "run \`lefthook install\`" lefthook check-install
-    fi
+    check "git hooks installed" "run \`just setup\`" mise exec -- lefthook check-install
     exit $failed
 
 # Format every part
@@ -152,5 +151,5 @@ bootstrap:
         echo "Add $repo to the $app app unless done: https://github.com/apps/$app/installations/new"
     done
 
-    if [ -f lefthook.yml ]; then lefthook install; fi
+    mise exec -- lefthook install
     direnv allow .

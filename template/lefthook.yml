@@ -1,0 +1,43 @@
+# Git hooks, installed by `just setup`. pre-commit formats the code, adding the
+# staged files it changed to the commit, then lints; pre-push runs the full
+# check; checking out a branch, pulling and rebasing set the worktree up.
+# Tools go through the mise shims so hooks also work where direnv was never
+# activated (GUI git clients, editors). Local overrides: lefthook-local.yml.
+
+# Fail instead of skipping the hooks when lefthook can't be found
+assert_lefthook_installed: true
+# The version pinned in mise.toml
+min_version: 2.3.3
+
+pre-commit:
+  piped: true
+  skip: [merge, rebase]
+  commands:
+    fmt:
+      priority: 1
+      run: ${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/just fmt
+      stage_fixed: true
+    lint:
+      priority: 2
+      run: ${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/just lint
+
+pre-push:
+  commands:
+    check:
+      run: ${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/just check
+
+# Branch checkouts only ({3} is 1), which `git worktree add` also is
+post-checkout:
+  commands:
+    setup:
+      run: test {3} = 0 || ${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/just setup
+
+post-merge:
+  commands:
+    setup:
+      run: ${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/just setup
+
+post-rewrite:
+  commands:
+    setup:
+      run: ${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/just setup
